@@ -1,0 +1,12 @@
+# FaceAnimation.action
+# Action for animating the robot face
+
+# Goal - Array of animation objects to execute
+screen_face_msg/AnimationObject[] objects
+---
+# Result - Whether the animation completed successfully
+bool success
+
+---
+# Feedback - Progress of the animation (optional)
+float32 progress

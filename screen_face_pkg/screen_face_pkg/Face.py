@@ -25,7 +25,10 @@ class Face:
     _face_states: dict # Representing the information about the face
 
     def __init__(self, display_local: bool = False, width: int = 1280, height: int = 720):
+        # Initialize pygame with no OpenGL
         pygame.init()
+        # Explicitly disable OpenGL for the display
+        pygame.display.init()
 
         self._width = width
         self._height = height
@@ -34,9 +37,14 @@ class Face:
 
         self._display_local = display_local
         if self._display_local:
+            # Create window with explicit software rendering (no OPENGL flag)
+            # Using SHOWN flag for visibility but avoiding any GL flags
             self._local_window = pygame.display.set_mode(
-                (self._width, self._height))
+                (self._width, self._height), pygame.SHOWN)
+            pygame.display.set_caption('Robot Face')
             self._local_window.fill((255,0,0))
+            # Force an initial flip to ensure the window is created properly
+            pygame.display.flip()
 
         self._face_states = {
             'left_eye': {
@@ -285,7 +293,8 @@ class Face:
         self.draw_face()
         if self._display_local:
             self._local_window.blit(self._screen, (0, 0))
-            pygame.display.update()
+            # Use flip() instead of update() for software rendering
+            pygame.display.flip()
 
     def update(self, timeout: float = -1, hz: float = 60) -> None:
         

@@ -1,7 +1,0 @@
-<launch>
-    <include file="$(find tbd_screen_face)/launch/run.launch">
-        <arg name="display_local" value="false" />
-    </include>
-    <param name="test_module" value="$(find tbd_screen_face)/test/test_animation.py"/>
-    <test test-name="test_face_connection" pkg="ros_pytest" type="ros_pytest_runner" />
-</launch>

@@ -17,6 +17,8 @@ from rcl_interfaces.msg import ParameterDescriptor, ParameterType
 from sensor_msgs.msg import Image, CompressedImage
 from screen_face_pkg.Face import Face
 from screen_face_msg.action import FaceAnimation
+import time
+import sys
 
 
 class FaceServer(Node):
@@ -119,6 +121,9 @@ class FaceServer(Node):
     def _animation_callback(self, goal_handle):
         """Execute the animation action"""
         self.get_logger().info('Executing animation...')
+        result = FaceAnimation.Result()
+        result.success = False
+        result.error = "No issues!"
         
         # Parse the goal - convert from ROS message to dict format
         goal = goal_handle.request
@@ -127,33 +132,59 @@ class FaceServer(Node):
         }
         
         for obj in goal.objects:
+            target = list(obj.target)
+            if len(target) == 1:
+                target = target[0]
+
             animation_info['objects'].append({
                 'name': obj.name,
-                'target': list(obj.target),
+                'target': target,
                 'duration': obj.duration,
                 'type': obj.type
             })
         
         self.get_logger().info(f'Animation info: {animation_info}')
+
+        # Checks for validity before starting animation
+        validationstatus, error_msg = self._validate_animation(animation_info)
+        if not validationstatus:
+            result.error = error_msg
+            return result
         
         # Start the animation
         self._face.start_animation(animation_info)
+
+        timeout = animation_info['objects'][0]['duration'] + 1.0 # task duration + 1 second grace period
+        start = time.time()
+
+        while(self._face._animating):
+            if(time.time() - start > timeout):
+                self.get_logger().warn('Timed out, try again')
+                self._face.stop_animation()
+                goal_handle.abort()
+                result = FaceAnimation.Result()
+                result.success = False
+                result.error = "Timed out :("
+                return result
+            time.sleep(0.01)
         
         # Immediately succeed - the animation will run in the background
         # This is acceptable because the face updates happen in the timer callback
+
         goal_handle.succeed()
         
         result = FaceAnimation.Result()
+        result.error = error_msg
         result.success = True
         
         self.get_logger().info('Animation started successfully')
-        
+
         return result
-    
+        
     def _send_image(self, img_data, encoding):
         """Publish face image"""
         if self._img_pub.get_subscription_count() > 0 or \
-           self._compressed_img_pub.get_subscription_count() > 0:
+        self._compressed_img_pub.get_subscription_count() > 0:
             
             msg = self._cv_bridge.cv2_to_imgmsg(img_data, encoding=encoding)
             msg.header.stamp = self.get_clock().now().to_msg()
@@ -177,6 +208,8 @@ class FaceServer(Node):
     def _timer_callback(self):
         """Update face and publish image"""
         # Update the face
+        import pygame
+        pygame.event.pump()
         self._face.update_once()
         
         # Send the image
@@ -185,6 +218,47 @@ class FaceServer(Node):
             self._encoding
         )
 
+    def _validate_animation(self, animation_info):
+        VALID_NAMES = {
+            'right_eye.center':              {'size': 2, 'min': 0.0, 'max': 1.0},
+            'left_eye.center':               {'size': 2, 'min': 0.0, 'max': 1.0},
+            'left_eye.width':                {'size': 1, 'min': 0.0, 'max': 1.0},
+            'right_eye.width':               {'size': 1, 'min': 0.0, 'max': 1.0},
+            'left_eye.height':               {'size': 1, 'min': 0.0, 'max': 1.0},
+            'right_eye.height':              {'size': 1, 'min': 0.0, 'max': 1.0},
+            'left_eye.eye_brow.thickness':   {'size': 1, 'min': -sys.maxsize,'max': 231},
+            'right_eye.eye_brow.thickness':  {'size': 1, 'min': -sys.maxsize,'max': 231},
+            'blink.duration':                {'size': 1, 'min': None, 'max': None},
+            'blink.frequency_mean':          {'size': 1, 'min': None, 'max': None},
+            'blink.frequency_std':           {'size': 1, 'min': None, 'max': None},
+        }
+        VALID_TYPES = {0, 1}
+
+        if not animation_info.get('objects'):
+            return False, "No objects in animation"
+        for obj in animation_info['objects']:
+            name = obj['name']
+            if name not in VALID_NAMES:
+                return False, "Invalid name: {}".format(name)
+            
+            constraints = VALID_NAMES[name]
+            target = obj['target'] if isinstance(obj['target'], list) else [obj['target']]
+
+            if len(target) != constraints['size']:
+                return False, f"{name} expects {constraints['size']} value(s), got {len(target)}"
+            
+            for param in target:
+                if constraints['min'] is not None and param < constraints['min']:
+                    return False, f"{name} value {param} below minimum {constraints['min']}"
+                if constraints['max'] is not None and param > constraints['max']:
+                    return False, f"{name} value {param} above maximum {constraints['max']}"
+
+            if obj['duration'] <= 0.0:
+                return False, "Invalid duration, duration cannot be negative. Current duration: {}".format(obj['duration'])
+            if obj['type'] not in VALID_TYPES:
+                return False, "Invalid type, type must be 0 or 1. Current type: {}".format(obj['type'])
+            
+        return True, "No issues!"
 
 def main(args=None):
     rclpy.init(args=args)

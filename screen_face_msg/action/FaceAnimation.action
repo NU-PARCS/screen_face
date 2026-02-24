@@ -6,7 +6,7 @@ screen_face_msg/AnimationObject[] objects
 ---
 # Result - Whether the animation completed successfully
 bool success
-
+string error
 ---
 # Feedback - Progress of the animation (optional)
 float32 progress

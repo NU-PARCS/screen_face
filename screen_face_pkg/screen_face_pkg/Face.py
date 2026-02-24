@@ -200,7 +200,7 @@ class Face:
             eye_height =  self._parse_values(eye_state['height'], self._height)
             eye_brow_distance =  self._parse_values(eye_state['eye_brow']['distance'], self._height)
 
-            for i in range(0, eye_state['eye_brow']['thickness']):
+            for i in range(0, int(eye_state['eye_brow']['thickness'])):
                 pygame.gfxdraw.arc(screen, eye_center_x, eye_center_y,
                                    int(np.floor(eye_height/2) + eye_brow_distance - i), 240, 300, self._face_states["feature_color"])
 
@@ -243,7 +243,9 @@ class Face:
             raise NotImplementedError("encoding {} not supported".format(encoding))
 
     def _update_state(self):
-
+        for event in pygame.event.get():
+            if event.type == pygame.QUIT:
+                pygame.display.quit()
         if self._animating:
 
             running = False
